@@ -43,10 +43,10 @@ input[type=checkbox] { width: auto; vertical-align: -2px; }
 .tile { position: relative; border: 1px solid transparent; border-radius: 6px; padding: 4px; cursor: pointer; background: none; color: var(--fg); text-align: center; }
 .tile:hover, .tile:focus-visible { border-color: var(--line); background: var(--hover); }
 .tile.busy { opacity: .5; pointer-events: none; }
-.thumb { aspect-ratio: 1; background: var(--tile); border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb { aspect-ratio: 1; background: #fff; border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .thumb img { max-width: 86%; max-height: 86%; object-fit: contain; }
 .tile .name { font-size: 11px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile .kind { position: absolute; top: 6px; left: 6px; font-size: 9px; background: var(--ctrl-bg); border-radius: 3px; padding: 0 3px; color: var(--muted); }
+.tile .kind { position: absolute; top: 6px; left: 6px; font-size: 9px; color: #444 !important; background: #fff; border-radius: 3px; font-weight: 600; box-shadow: 0 0 0 1px rgba(0,0,0,.12); padding: 0 3px; color: var(--muted); }
 .tile .more { position: absolute; top: 4px; right: 4px; padding: 0 6px; font-size: 14px; line-height: 18px; opacity: 0; }
 .tile:hover .more, .tile:focus-within .more { opacity: 1; }
 
@@ -57,7 +57,7 @@ input[type=checkbox] { width: auto; vertical-align: -2px; }
 .field input { margin-top: 4px; font-weight: 400; }
 .row { display: flex; gap: 8px; justify-content: flex-end; }
 .filelist { margin: -4px 0 12px; padding-left: 18px; max-height: 130px; overflow-y: auto; }
-.ed-preview { background: var(--tile); border-radius: 6px; height: 140px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.ed-preview { background: #fff; border-radius: 6px; height: 140px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
 .ed-preview img { max-width: 80%; max-height: 80%; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 

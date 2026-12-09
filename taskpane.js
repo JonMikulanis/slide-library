@@ -1,9 +1,9 @@
-import { CONFIG } from "./config.js?v=7";
-import * as dbx from "./lib/dropbox.js?v=7";
-import * as lib from "./lib/library.js?v=7";
-import { recolorSvg, svgSize } from "./lib/svg.js?v=7";
-import { insertAsset } from "./lib/insert.js?v=7";
-import * as products from "./lib/products.js?v=7";
+import { CONFIG } from "./config.js?v=8";
+import * as dbx from "./lib/dropbox.js?v=8";
+import * as lib from "./lib/library.js?v=8";
+import { recolorSvg, svgSize } from "./lib/svg.js?v=8";
+import { insertAsset } from "./lib/insert.js?v=8";
+import * as products from "./lib/products.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
