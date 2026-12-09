@@ -22,6 +22,11 @@ button:disabled { opacity: .5; cursor: default; }
 input, select { border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; width: 100%; background: #fff; }
 input[type=checkbox] { width: auto; vertical-align: -2px; }
 
+.signin-steps { text-align: left; max-width: 300px; margin: 12px auto; padding-left: 18px; }
+.signin-steps li { margin-bottom: 12px; }
+.signin-steps .muted { margin-top: 4px; }
+.code-row { justify-content: stretch; }
+.code-row input { flex: 1; }
 .toolbar { display: flex; gap: 6px; padding: 8px 10px 0; }
 .recolor { padding: 8px 10px 0; }
 .recolor-head { display: flex; gap: 8px; align-items: center; }

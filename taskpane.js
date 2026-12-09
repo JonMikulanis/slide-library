@@ -98,9 +98,29 @@ function showSignIn(msg = "") {
     ? "Setup needed: add your Dropbox app key in config.js (see SETUP.md)."
     : msg;
 }
-$("btn-signin").onclick = async () => {
+$("btn-signin").onclick = async (ev) => {
+  ev.preventDefault();
   try { await dbx.signIn(); await start(); } catch (e) { $("signin-msg").textContent = e.message; }
 };
+$("btn-signin-browser").onclick = async () => {
+  try {
+    const { url, opened } = await dbx.startBrowserSignIn();
+    $("signin-msg").innerHTML = opened
+      ? "Dropbox opened in your browser. After you click <b>Allow</b>, copy the code and paste it above."
+      : `Your browser didn't open. Copy this link into your browser: <br><span style="word-break:break-all">${escapeHtml(url)}</span>`;
+    $("signin-code").focus();
+  } catch (e) { $("signin-msg").textContent = e.message; }
+};
+const connectCode = async () => {
+  const code = $("signin-code").value.trim();
+  if (!code) { $("signin-msg").textContent = "Paste the code from Dropbox first."; return; }
+  $("btn-signin-code").disabled = true;
+  try { await dbx.finishBrowserSignIn(code); $("signin-code").value = ""; await start(); }
+  catch (e) { $("signin-msg").textContent = e.message; }
+  finally { $("btn-signin-code").disabled = false; }
+};
+$("btn-signin-code").onclick = connectCode;
+$("signin-code").onkeydown = (e) => { if (e.key === "Enter") connectCode(); };
 
 // ── library loading + rendering ─────────────────────────────
 async function refresh() {

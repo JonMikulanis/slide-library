@@ -13,8 +13,16 @@
 <section id="view-signin" class="view center" hidden>
   <h1>Slide Library</h1>
   <p class="muted">Your team's SVGs and images, one click onto the slide.</p>
-  <button id="btn-signin" class="primary">Sign in with Dropbox</button>
+  <ol class="signin-steps small">
+    <li><button id="btn-signin-browser" class="primary">Sign in with Dropbox</button>
+      <div class="muted">Opens in your web browser. Any sign-in works there, including Google.</div></li>
+    <li>Click <b>Allow</b>, then copy the code Dropbox shows.</li>
+    <li><div class="row code-row">
+      <input id="signin-code" placeholder="Paste the code here" autocomplete="off">
+      <button id="btn-signin-code">Connect</button></div></li>
+  </ol>
   <p id="signin-msg" class="muted small"></p>
+  <p class="muted small"><a href="#" id="btn-signin">Or sign in here with your Dropbox email and password</a></p>
 </section>
 
 <!-- Library -->
