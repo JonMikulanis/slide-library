@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Slide Library add-in manifest.
-  Before sharing: replace every  jonmikulanis  below with your GitHub user name (see SETUP.md).
+  Graphic Library add-in manifest.
+  Hosted at jonmikulanis.github.io/slide-library. Bump ?v= and Version when files change.
 -->
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -9,10 +9,10 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>c792ec45-eceb-4b1e-aeea-0a2503f39ee9</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>Bear Down Brands</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Slide Library"/>
+  <DisplayName DefaultValue="Graphic Library"/>
   <Description DefaultValue="Shared SVGs and images from Dropbox — click to put them on the slide or into a picture placeholder."/>
   <IconUrl DefaultValue="https://jonmikulanis.github.io/slide-library/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://jonmikulanis.github.io/slide-library/assets/icon-64.png"/>
@@ -30,7 +30,7 @@
     </Sets>
   </Requirements>
   <DefaultSettings>
-    <SourceLocation DefaultValue="https://jonmikulanis.github.io/slide-library/taskpane.html"/>
+    <SourceLocation DefaultValue="https://jonmikulanis.github.io/slide-library/taskpane.html?v=4"/>
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
 
@@ -59,7 +59,7 @@
                     <bt:Image size="80" resid="Icon.80"/>
                   </Icon>
                   <Action xsi:type="ShowTaskpane">
-                    <TaskpaneId>SlideLibraryPane</TaskpaneId>
+                    <TaskpaneId>Office.AutoShowTaskpaneWithDocument</TaskpaneId>
                     <SourceLocation resid="Taskpane.Url"/>
                   </Action>
                 </Control>
@@ -76,14 +76,14 @@
         <bt:Image id="Icon.80" DefaultValue="https://jonmikulanis.github.io/slide-library/assets/icon-80.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="Taskpane.Url" DefaultValue="https://jonmikulanis.github.io/slide-library/taskpane.html"/>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://jonmikulanis.github.io/slide-library/taskpane.html?v=4"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="SlideLibrary.GroupLabel" DefaultValue="Slide Library"/>
-        <bt:String id="SlideLibrary.ButtonLabel" DefaultValue="Library"/>
+        <bt:String id="SlideLibrary.GroupLabel" DefaultValue="Graphic Library"/>
+        <bt:String id="SlideLibrary.ButtonLabel" DefaultValue="Graphic Library"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="SlideLibrary.Tooltip" DefaultValue="Open the shared image library"/>
+        <bt:String id="SlideLibrary.Tooltip" DefaultValue="Open the shared graphic library"/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

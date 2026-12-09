@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Slide Library — settings you fill in once (see SETUP.md)
+// Graphic Library — settings you fill in once (see SETUP.md)
 // ─────────────────────────────────────────────────────────────
 export const CONFIG = {
   // From dropbox.com/developers/apps → your app → Settings → "App key"

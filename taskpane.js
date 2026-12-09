@@ -1,9 +1,9 @@
-import { CONFIG } from "./config.js";
-import * as dbx from "./lib/dropbox.js";
-import * as lib from "./lib/library.js";
-import { recolorSvg, svgSize } from "./lib/svg.js";
-import { insertAsset } from "./lib/insert.js";
-import * as products from "./lib/products.js";
+import { CONFIG } from "./config.js?v=4";
+import * as dbx from "./lib/dropbox.js?v=4";
+import * as lib from "./lib/library.js?v=4";
+import { recolorSvg, svgSize } from "./lib/svg.js?v=4";
+import { insertAsset } from "./lib/insert.js?v=4";
+import * as products from "./lib/products.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
@@ -455,6 +455,7 @@ $("ed-remove").onclick = async () => {
 $("btn-settings").onclick = () => {
   $("set-account").textContent = state.account ? `${state.account.name} (${state.account.email})` : "…";
   $("set-path").value = state.libraryPath;
+  try { $("set-autoshow").checked = !!Office.context.document.settings.get("Office.AutoShowTaskpaneWithDocument"); } catch { /* not supported */ }
   panel("panel-settings");
 };
 $("set-cancel").onclick = () => panel(null);
@@ -463,6 +464,16 @@ $("set-save").onclick = async () => {
   if (p && !p.startsWith("/")) p = "/" + p;
   state.libraryPath = p || CONFIG.libraryPath;
   savePrefs(); panel(null); await refresh();
+};
+$("set-autoshow").onchange = (e) => {
+  try {
+    const st = Office.context.document.settings;
+    if (e.target.checked) st.set("Office.AutoShowTaskpaneWithDocument", true);
+    else st.remove("Office.AutoShowTaskpaneWithDocument");
+    st.saveAsync((r) => toast(r.status === Office.AsyncResultStatus.Succeeded
+      ? (e.target.checked ? "On — save the file to keep it" : "Off — save the file to keep it")
+      : "Couldn't change that setting", r.status !== Office.AsyncResultStatus.Succeeded));
+  } catch (err) { handleError(err); }
 };
 $("set-signout").onclick = () => { dbx.signOut(); panel(null); showSignIn("Signed out."); };
 

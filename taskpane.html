@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slide Library</title>
+<title>Graphic Library</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<link rel="stylesheet" href="taskpane.css">
+<link rel="stylesheet" href="taskpane.css?v=4">
 </head>
 <body>
 
 <!-- Sign-in -->
 <section id="view-signin" class="view center" hidden>
-  <h1>Slide Library</h1>
+  <h1>Graphic Library</h1>
   <p class="muted">Your team's SVGs and images, one click onto the slide.</p>
   <ol class="signin-steps small">
     <li><button id="btn-signin-browser" class="primary">Sign in with Dropbox</button>
@@ -100,13 +100,16 @@
   <h2>Settings</h2>
   <p class="small">Signed in as <b id="set-account">…</b></p>
   <label class="field">Library folder in Dropbox
-    <input id="set-path" placeholder="/Slide Library">
+    <input id="set-path" placeholder="/Marketing/Graphic Library">
   </label>
   <p class="muted small">The shared folder everyone uses. Changing it here only affects you.</p>
   <div class="row">
     <button id="set-cancel">Close</button>
     <button id="set-save" class="primary">Save</button>
   </div>
+  <hr>
+  <label class="small"><input id="set-autoshow" type="checkbox"> Open the Graphic Library automatically with this file</label>
+  <p class="muted small">Saved inside this presentation or template, so save the file afterward. Turn it on in your template to have it open in every deck made from it.</p>
   <hr>
   <button id="set-signout">Sign out of Dropbox</button>
 </section>
@@ -115,6 +118,6 @@
 <div id="drop" class="drop" hidden><div>Drop images to add them</div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script type="module" src="taskpane.js"></script>
+<script type="module" src="taskpane.js?v=4"></script>
 </body>
 </html>
