@@ -17,10 +17,10 @@ const state = {
   thumbs: new Map(),   // id → object URL for display
   svgText: new Map(),  // id → original svg text
   editing: null,
-  productItems: [], productQuery: "", productStatus: "",
+  productItems: [], productExtra: [], productShowAll: false, productQuery: "", productStatus: "",
 };
 const PRODUCT_SOURCE = (CONFIG.productSources || [])[0] || null;
-const findItem = (id) => state.items.find((i) => i.id === id) || state.productItems.find((i) => i.id === id);
+const findItem = (id) => state.items.find((i) => i.id === id) || state.productItems.find((i) => i.id === id) || state.productExtra.find((i) => i.id === id);
 
 // ── prefs (per person, this computer) ───────────────────────
 function loadPrefs() {
@@ -193,13 +193,23 @@ function renderGrid() {
   if (showProducts) {
     const n = state.productItems.length;
     grid.appendChild(sectionHead(state.productStatus || `${PRODUCT_SOURCE.name} (${n})`));
+    const shown = state.productShowAll ? [...state.productItems, ...state.productExtra] : state.productItems;
     let group = null;
-    for (const it of state.productItems) {
+    for (const it of shown) {
       if (it.group !== group) { group = it.group; grid.appendChild(sectionHead(group, "subsection")); }
       grid.appendChild(makeTile(it));
     }
+    if (state.productExtra.length) {
+      const b = document.createElement("button");
+      b.className = "more-results";
+      b.textContent = state.productShowAll
+        ? "Show renderings, packaging, and photoshoot only"
+        : `Show all images for "${state.productQuery}" (${state.productExtra.length} more)`;
+      b.onclick = () => { state.productShowAll = !state.productShowAll; renderGrid(); if (!state.productShowAll) b.scrollIntoView({ block: "end" }); };
+      grid.appendChild(b);
+    }
   }
-  const n = state.filtered.length + (showProducts ? state.productItems.length : 0);
+  const n = state.filtered.length + (showProducts ? state.productItems.length + (state.productShowAll ? state.productExtra.length : 0) : 0);
   $("empty").hidden = n > 0 || (showProducts && !!state.productStatus);
   $("empty").textContent = state.items.length || showProducts ? "No matches." : "The library is empty — add some images.";
   $("count").textContent = `${n} item${n === 1 ? "" : "s"}`;
@@ -210,19 +220,19 @@ let productSeq = 0, productTimer;
 function scheduleProductSearch() {
   clearTimeout(productTimer);
   const q = state.query.trim();
-  if (!PRODUCT_SOURCE || q.length < 4) { state.productItems = []; state.productQuery = ""; state.productStatus = ""; return; }
+  if (!PRODUCT_SOURCE || q.length < 4) { state.productItems = []; state.productExtra = []; state.productQuery = ""; state.productStatus = ""; return; }
   if (q === state.productQuery) return;
   state.productStatus = `Searching ${PRODUCT_SOURCE.name} for "${q}"…`;
   productTimer = setTimeout(async () => {
     const seq = ++productSeq;
     try {
-      const { items } = await products.findProductImages(q, PRODUCT_SOURCE);
+      const { items, extra } = await products.findProductImages(q, PRODUCT_SOURCE);
       if (seq !== productSeq) return;
-      state.productItems = items; state.productQuery = q;
-      state.productStatus = items.length ? "" : `${PRODUCT_SOURCE.name}: nothing found for "${q}"`;
+      state.productItems = items; state.productExtra = extra; state.productShowAll = false; state.productQuery = q;
+      state.productStatus = items.length || extra.length ? "" : `${PRODUCT_SOURCE.name}: nothing found for "${q}"`;
     } catch (e) {
       if (seq !== productSeq) return;
-      state.productItems = []; state.productStatus = `${PRODUCT_SOURCE.name}: search failed (${e.message})`;
+      state.productItems = []; state.productExtra = []; state.productStatus = `${PRODUCT_SOURCE.name}: search failed (${e.message})`;
     }
     renderGrid();
   }, 600);

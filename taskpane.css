@@ -66,3 +66,4 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .toast.error { background: var(--danger); }
 .section { grid-column: 1 / -1; font-weight: 600; font-size: 12px; padding: 8px 2px 2px; border-bottom: 1px solid var(--line); }
 .subsection { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding: 6px 2px 0; text-transform: none; }
+.more-results { grid-column: 1 / -1; margin: 10px 0 4px; padding: 8px; background: #f3f8fe; border-color: #cfe3f8; color: var(--accent); font-weight: 600; }
