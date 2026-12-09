@@ -1,9 +1,9 @@
-import { CONFIG } from "./config.js?v=5";
-import * as dbx from "./lib/dropbox.js?v=5";
-import * as lib from "./lib/library.js?v=5";
-import { recolorSvg, svgSize } from "./lib/svg.js?v=5";
-import { insertAsset } from "./lib/insert.js?v=5";
-import * as products from "./lib/products.js?v=5";
+import { CONFIG } from "./config.js?v=7";
+import * as dbx from "./lib/dropbox.js?v=7";
+import * as lib from "./lib/library.js?v=7";
+import { recolorSvg, svgSize } from "./lib/svg.js?v=7";
+import { insertAsset } from "./lib/insert.js?v=7";
+import * as products from "./lib/products.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
@@ -483,8 +483,8 @@ $("set-save").onclick = async () => {
 $("set-autoshow").onchange = (e) => {
   try {
     const st = Office.context.document.settings;
-    if (e.target.checked) st.set("Office.AutoShowTaskpaneWithDocument", true);
-    else st.remove("Office.AutoShowTaskpaneWithDocument");
+    if (e.target.checked) { st.set("Office.AutoShowTaskpaneWithDocument", true); st.remove("slib.autoshowOff"); }
+    else { st.remove("Office.AutoShowTaskpaneWithDocument"); st.set("slib.autoshowOff", true); }
     st.saveAsync((r) => toast(r.status === Office.AsyncResultStatus.Succeeded
       ? (e.target.checked ? "On — save the file to keep it" : "Off — save the file to keep it")
       : "Couldn't change that setting", r.status !== Office.AsyncResultStatus.Succeeded));
@@ -493,6 +493,37 @@ $("set-autoshow").onchange = (e) => {
 $("set-signout").onclick = () => { dbx.signOut(); panel(null); showSignIn("Signed out."); };
 
 // ── start ───────────────────────────────────────────────────
+// Match PowerPoint's own theme (White, Colorful, Dark Gray, Black) so the panel blends in.
+function hexRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mix(a, b, t) { const A = hexRgb(a), B = hexRgb(b); if (!A || !B) return a; return "#" + A.map((v, i) => Math.round(v * (1 - t) + B[i] * t).toString(16).padStart(2, "0")).join(""); }
+function applyOfficeTheme() {
+  try {
+    const t = Office.context.officeTheme;
+    if (!t || !hexRgb(t.bodyBackgroundColor)) return;
+    const bg = t.bodyBackgroundColor, fg = t.bodyForegroundColor;
+    const [r, g, b] = hexRgb(bg); const dark = (0.299 * r + 0.587 * g + 0.114 * b) < 128;
+    const css = document.documentElement.style;
+    css.setProperty("--bg", bg); css.setProperty("--fg", fg);
+    css.setProperty("--ctrl-bg", t.controlBackgroundColor || bg); css.setProperty("--ctrl-fg", t.controlForegroundColor || fg);
+    css.setProperty("--muted", mix(fg, bg, 0.4));
+    css.setProperty("--line", mix(fg, bg, dark ? 0.75 : 0.85));
+    css.setProperty("--tile", mix(fg, bg, dark ? 0.88 : 0.94));
+    css.setProperty("--hover", mix(fg, bg, dark ? 0.82 : 0.9));
+    document.documentElement.classList.toggle("dark", dark);
+  } catch { /* theme not available: keep light defaults */ }
+}
+
+// Auto-open: on by default. The first time the panel opens in a file, that file is tagged to
+// reopen the panel automatically. Unticking in Settings turns it off for that file only.
+function applyAutoShowDefault() {
+  try {
+    const st = Office.context.document.settings;
+    if (st.get("slib.autoshowOff") === true || st.get("Office.AutoShowTaskpaneWithDocument") === true) return;
+    st.set("Office.AutoShowTaskpaneWithDocument", true);
+    st.saveAsync(() => {});
+  } catch { /* not supported here */ }
+}
+
 async function start() {
   if (!dbx.isSignedIn()) return showSignIn();
   try { state.account = await dbx.currentAccount(); }
@@ -503,4 +534,8 @@ async function start() {
   await refresh();
 }
 
-Office.onReady(() => { loadPrefs(); start(); });
+Office.onReady(() => {
+  applyOfficeTheme();
+  try { Office.context.document.addHandlerAsync(Office.EventType.OfficeThemeChanged, applyOfficeTheme); } catch { /* not supported */ }
+  loadPrefs(); applyAutoShowDefault(); start();
+});

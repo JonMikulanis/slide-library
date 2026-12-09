@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Graphic Library</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<link rel="stylesheet" href="taskpane.css?v=5">
+<link rel="stylesheet" href="taskpane.css?v=7">
 </head>
 <body>
 
@@ -109,7 +109,7 @@
   </div>
   <hr>
   <label class="small"><input id="set-autoshow" type="checkbox"> Open the Graphic Library automatically with this file</label>
-  <p class="muted small">Saved inside this presentation or template, so save the file afterward. Turn it on in your template to have it open in every deck made from it.</p>
+  <p class="muted small">On by default: once you open the panel in a file, it opens by itself next time you open that file (after you save it). Untick to stop it for this file.</p>
   <hr>
   <button id="set-signout">Sign out of Dropbox</button>
 </section>
@@ -118,6 +118,6 @@
 <div id="drop" class="drop" hidden><div>Drop images to add them</div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script type="module" src="taskpane.js?v=5"></script>
+<script type="module" src="taskpane.js?v=7"></script>
 </body>
 </html>
