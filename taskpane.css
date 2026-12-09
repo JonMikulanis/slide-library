@@ -64,3 +64,5 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .drop { position: fixed; inset: 0; background: rgba(15,108,189,.12); border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--accent); z-index: 10; }
 .toast { position: fixed; left: 10px; right: 10px; bottom: 52px; background: #242424; color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 12px; z-index: 20; }
 .toast.error { background: var(--danger); }
+.section { grid-column: 1 / -1; font-weight: 600; font-size: 12px; padding: 8px 2px 2px; border-bottom: 1px solid var(--line); }
+.subsection { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding: 6px 2px 0; text-transform: none; }

@@ -7,7 +7,13 @@ export const CONFIG = {
 
   // Default library folder, as the path appears in Dropbox (starts with "/").
   // Each person can change it in the add-in's Settings panel if their path differs.
-  libraryPath: "/Slide Library",
+  libraryPath: "/Marketing/Graphic Library",
+
+  // Read-only product folders searched by name/SKU (nothing is copied). Type 4+ characters, e.g. BGKDUTBX.
+  // Archive and WIP folders inside them are skipped.
+  productSources: [
+    { name: "Bentgo Products", path: "/Products/Bentgo" },
+  ],
 
   // Slide size in points (13.333" x 7.5" = 960 x 540). Used to center and size inserts.
   slideWidthPt: 960,

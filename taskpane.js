@@ -3,6 +3,7 @@ import * as dbx from "./lib/dropbox.js";
 import * as lib from "./lib/library.js";
 import { recolorSvg, svgSize } from "./lib/svg.js";
 import { insertAsset } from "./lib/insert.js";
+import * as products from "./lib/products.js";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
@@ -16,7 +17,10 @@ const state = {
   thumbs: new Map(),   // id → object URL for display
   svgText: new Map(),  // id → original svg text
   editing: null,
+  productItems: [], productQuery: "", productStatus: "",
 };
+const PRODUCT_SOURCE = (CONFIG.productSources || [])[0] || null;
+const findItem = (id) => state.items.find((i) => i.id === id) || state.productItems.find((i) => i.id === id);
 
 // ── prefs (per person, this computer) ───────────────────────
 function loadPrefs() {
@@ -157,29 +161,71 @@ function applyFilter() {
 }
 
 let observer;
+function makeTile(it) {
+  const tile = document.createElement("div");
+  tile.className = "tile"; tile.tabIndex = 0; tile.dataset.id = it.id;
+  tile.title = it.readOnly
+    ? `${it.name}\n${it.path}\nClick to insert`
+    : `${it.name}\n${it.collection}${it.tags.length ? "\n#" + it.tags.join(" #") : ""}\nClick to insert`;
+  tile.innerHTML = `<div class="thumb"><img alt=""></div><div class="name">${escapeHtml(it.name)}</div>` +
+    `<span class="kind">${it.kind === "svg" ? "SVG" : it.fileName.split(".").pop().toUpperCase()}</span>` +
+    (it.readOnly ? "" : `<button class="more icon" title="Tags, collection, remove" aria-label="Edit ${escapeHtml(it.name)}">⋯</button>`);
+  tile.onclick = (ev) => { if (ev.target.closest(".more")) return; insert(it, tile); };
+  tile.onkeydown = (ev) => { if (ev.key === "Enter") insert(it, tile); };
+  if (!it.readOnly) tile.querySelector(".more").onclick = () => openEdit(it);
+  paintThumb(tile, it);
+  observer.observe(tile);
+  return tile;
+}
+function sectionHead(text, cls = "section") {
+  const h = document.createElement("div");
+  h.className = cls; h.textContent = text;
+  return h;
+}
 function renderGrid() {
   const grid = $("grid");
   grid.innerHTML = "";
   if (observer) observer.disconnect();
   observer = new IntersectionObserver(onVisible, { root: grid, rootMargin: "200px" });
-  for (const it of state.filtered) {
-    const tile = document.createElement("div");
-    tile.className = "tile"; tile.tabIndex = 0; tile.dataset.id = it.id;
-    tile.title = `${it.name}\n${it.collection}${it.tags.length ? "\n#" + it.tags.join(" #") : ""}\nClick to insert`;
-    tile.innerHTML = `<div class="thumb"><img alt=""></div><div class="name">${escapeHtml(it.name)}</div>` +
-      `<span class="kind">${it.kind === "svg" ? "SVG" : it.fileName.split(".").pop().toUpperCase()}</span>` +
-      `<button class="more icon" title="Tags, collection, remove" aria-label="Edit ${escapeHtml(it.name)}">⋯</button>`;
-    tile.onclick = (ev) => { if (ev.target.closest(".more")) return; insert(it, tile); };
-    tile.onkeydown = (ev) => { if (ev.key === "Enter") insert(it, tile); };
-    tile.querySelector(".more").onclick = () => openEdit(it);
-    grid.appendChild(tile);
-    paintThumb(tile, it);
-    observer.observe(tile);
+  const showProducts = PRODUCT_SOURCE && state.query.trim().length >= 4;
+  if (showProducts && state.filtered.length) grid.appendChild(sectionHead(`Library (${state.filtered.length})`));
+  for (const it of state.filtered) grid.appendChild(makeTile(it));
+  if (showProducts) {
+    const n = state.productItems.length;
+    grid.appendChild(sectionHead(state.productStatus || `${PRODUCT_SOURCE.name} (${n})`));
+    let group = null;
+    for (const it of state.productItems) {
+      if (it.group !== group) { group = it.group; grid.appendChild(sectionHead(group, "subsection")); }
+      grid.appendChild(makeTile(it));
+    }
   }
-  const n = state.filtered.length;
-  $("empty").hidden = n > 0;
-  $("empty").textContent = state.items.length ? "No matches." : "The library is empty — add some images.";
+  const n = state.filtered.length + (showProducts ? state.productItems.length : 0);
+  $("empty").hidden = n > 0 || (showProducts && !!state.productStatus);
+  $("empty").textContent = state.items.length || showProducts ? "No matches." : "The library is empty — add some images.";
   $("count").textContent = `${n} item${n === 1 ? "" : "s"}`;
+}
+
+// Product images: searched live in Dropbox (read-only, nothing copied).
+let productSeq = 0, productTimer;
+function scheduleProductSearch() {
+  clearTimeout(productTimer);
+  const q = state.query.trim();
+  if (!PRODUCT_SOURCE || q.length < 4) { state.productItems = []; state.productQuery = ""; state.productStatus = ""; return; }
+  if (q === state.productQuery) return;
+  state.productStatus = `Searching ${PRODUCT_SOURCE.name} for "${q}"…`;
+  productTimer = setTimeout(async () => {
+    const seq = ++productSeq;
+    try {
+      const { items } = await products.findProductImages(q, PRODUCT_SOURCE);
+      if (seq !== productSeq) return;
+      state.productItems = items; state.productQuery = q;
+      state.productStatus = items.length ? "" : `${PRODUCT_SOURCE.name}: nothing found for "${q}"`;
+    } catch (e) {
+      if (seq !== productSeq) return;
+      state.productItems = []; state.productStatus = `${PRODUCT_SOURCE.name}: search failed (${e.message})`;
+    }
+    renderGrid();
+  }, 600);
 }
 
 const recolorCache = new Map();
@@ -214,7 +260,7 @@ function onVisible(entries) {
 }
 async function loadThumbs() {
   const ids = [...pending]; pending = new Set();
-  const items = ids.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
+  const items = ids.map(findItem).filter(Boolean);
   const needRaster = [];
   await Promise.all(items.map(async (it) => {
     const cached = await idb.get(it.id + ":" + it.rev);
@@ -266,7 +312,13 @@ async function insert(it, tile) {
       const { blob } = await dbx.download(it.path);
       asset = { kind: "raster", data: await blobToBase64(blob), natural: await imageSize(blob), name: it.name };
     }
-    toast(await insertAsset(asset));
+    try { toast(await insertAsset(asset)); }
+    catch (err) {
+      if (asset.kind !== "raster") throw err;
+      // Very large images can be refused by PowerPoint: retry with a 2048px version.
+      const small = await dbx.bigThumbnail(it.path);
+      toast(await insertAsset({ ...asset, data: await blobToBase64(small), natural: await imageSize(small) }) + " (reduced size)");
+    }
   } catch (e) { handleError(e); }
   finally { tile.classList.remove("busy"); }
 }
@@ -293,7 +345,7 @@ $("keep-white").onchange = (e) => { state.keepWhite = e.target.checked; savePref
 
 // ── search / filter ─────────────────────────────────────────
 let searchTimer;
-$("search").oninput = (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.query = e.target.value; applyFilter(); }, 120); };
+$("search").oninput = (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.query = e.target.value; scheduleProductSearch(); applyFilter(); }, 120); };
 $("collection").onchange = (e) => { state.collection = e.target.value; savePrefs(); applyFilter(); };
 $("btn-refresh").onclick = () => refresh();
 
