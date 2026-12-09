@@ -1,9 +1,9 @@
-import { CONFIG } from "./config.js?v=4";
-import * as dbx from "./lib/dropbox.js?v=4";
-import * as lib from "./lib/library.js?v=4";
-import { recolorSvg, svgSize } from "./lib/svg.js?v=4";
-import { insertAsset } from "./lib/insert.js?v=4";
-import * as products from "./lib/products.js?v=4";
+import { CONFIG } from "./config.js?v=5";
+import * as dbx from "./lib/dropbox.js?v=5";
+import * as lib from "./lib/library.js?v=5";
+import { recolorSvg, svgSize } from "./lib/svg.js?v=5";
+import { insertAsset } from "./lib/insert.js?v=5";
+import * as products from "./lib/products.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
@@ -17,7 +17,7 @@ const state = {
   thumbs: new Map(),   // id → object URL for display
   svgText: new Map(),  // id → original svg text
   editing: null,
-  productItems: [], productExtra: [], productShowAll: false, productQuery: "", productStatus: "", productSearching: false,
+  productItems: [], productExtra: [], productShowAll: false, productQuery: "", productStatus: "", productSearching: false, collapsed: new Set(),
 };
 const PRODUCT_SOURCE = (CONFIG.productSources || [])[0] || null;
 const findItem = (id) => state.items.find((i) => i.id === id) || state.productItems.find((i) => i.id === id) || state.productExtra.find((i) => i.id === id);
@@ -193,29 +193,44 @@ function renderGrid() {
   grid.innerHTML = "";
   if (observer) observer.disconnect();
   observer = new IntersectionObserver(onVisible, { root: grid, rootMargin: "200px" });
-  const showProducts = PRODUCT_SOURCE && state.query.trim().length >= 4;
+  const pq = products.parseQuery(state.query);
+  const showProducts = PRODUCT_SOURCE && pq.base.length >= 4;
+  const pItems = showProducts ? products.refine(state.productItems, pq.words) : [];
+  const pExtra = showProducts ? products.refine(state.productExtra, pq.words) : [];
   if (showProducts && state.filtered.length) grid.appendChild(sectionHead(`Library (${state.filtered.length})`));
   for (const it of state.filtered) grid.appendChild(makeTile(it));
   if (showProducts) {
-    const n = state.productItems.length;
-    grid.appendChild(sectionHead(state.productStatus || `${PRODUCT_SOURCE.name} (${n})`, "section", state.productSearching));
-    const shown = state.productShowAll ? [...state.productItems, ...state.productExtra] : state.productItems;
-    let group = null;
+    const label = pq.words.length ? `${PRODUCT_SOURCE.name} · "${pq.words.join(" ")}" (${pItems.length})` : `${PRODUCT_SOURCE.name} (${pItems.length})`;
+    grid.appendChild(sectionHead(state.productStatus || label, "section", state.productSearching));
+    const shown = state.productShowAll ? [...pItems, ...pExtra] : pItems;
+    const counts = {};
+    for (const it of shown) counts[it.category] = (counts[it.category] || 0) + 1;
+    let cat = null, sub = null;
     for (const it of shown) {
-      if (it.group !== group) { group = it.group; grid.appendChild(sectionHead(group, "subsection")); }
+      if (it.category !== cat) {
+        cat = it.category; sub = null;
+        const c = cat, closed = state.collapsed.has(c);
+        const h = document.createElement("button");
+        h.className = "cat-head" + (closed ? " closed" : "");
+        h.innerHTML = `<span class="chev">▾</span>${escapeHtml(c)} <span class="muted">(${counts[c]})</span>`;
+        h.onclick = () => { closed ? state.collapsed.delete(c) : state.collapsed.add(c); renderGrid(); };
+        grid.appendChild(h);
+      }
+      if (state.collapsed.has(cat)) continue;
+      if (it.sub !== sub) { sub = it.sub; if (sub) grid.appendChild(sectionHead(sub, "subsection")); }
       grid.appendChild(makeTile(it));
     }
-    if (state.productExtra.length) {
+    if (pExtra.length) {
       const b = document.createElement("button");
       b.className = "more-results";
       b.textContent = state.productShowAll
         ? "Show renderings, packaging, and photoshoot only"
-        : `Show all images for "${state.productQuery}" (${state.productExtra.length} more)`;
+        : `Show all images for "${state.query.trim()}" (${pExtra.length} more)`;
       b.onclick = () => { state.productShowAll = !state.productShowAll; renderGrid(); if (!state.productShowAll) b.scrollIntoView({ block: "end" }); };
       grid.appendChild(b);
     }
   }
-  const n = state.filtered.length + (showProducts ? state.productItems.length + (state.productShowAll ? state.productExtra.length : 0) : 0);
+  const n = state.filtered.length + pItems.length + (state.productShowAll ? pExtra.length : 0);
   $("empty").hidden = n > 0 || (showProducts && !!state.productStatus);
   $("empty").textContent = state.items.length || showProducts ? "No matches." : "The library is empty — add some images.";
   $("count").textContent = `${n} item${n === 1 ? "" : "s"}`;
@@ -225,7 +240,7 @@ function renderGrid() {
 let productSeq = 0, productTimer;
 function scheduleProductSearch() {
   clearTimeout(productTimer);
-  const q = state.query.trim();
+  const q = products.parseQuery(state.query).base;
   if (!PRODUCT_SOURCE || q.length < 4) { productSeq++; setSearching(false); state.productItems = []; state.productExtra = []; state.productQuery = ""; state.productStatus = ""; return; }
   if (q === state.productQuery) return;
   state.productStatus = `Searching ${PRODUCT_SOURCE.name} for "${q}"…`;
