@@ -67,3 +67,10 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .section { grid-column: 1 / -1; font-weight: 600; font-size: 12px; padding: 8px 2px 2px; border-bottom: 1px solid var(--line); }
 .subsection { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding: 6px 2px 0; text-transform: none; }
 .more-results { grid-column: 1 / -1; margin: 10px 0 4px; padding: 8px; background: #f3f8fe; border-color: #cfe3f8; color: var(--accent); font-weight: 600; }
+.search-wrap { position: relative; flex: 1; }
+.search-wrap input { padding-right: 28px; }
+.search-wrap .spinner { position: absolute; right: 8px; top: 50%; margin-top: -7px; display: none; }
+.search-wrap.busy .spinner { display: block; }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #cfe3f8; border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }

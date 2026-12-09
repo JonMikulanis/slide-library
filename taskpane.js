@@ -17,7 +17,7 @@ const state = {
   thumbs: new Map(),   // id → object URL for display
   svgText: new Map(),  // id → original svg text
   editing: null,
-  productItems: [], productExtra: [], productShowAll: false, productQuery: "", productStatus: "",
+  productItems: [], productExtra: [], productShowAll: false, productQuery: "", productStatus: "", productSearching: false,
 };
 const PRODUCT_SOURCE = (CONFIG.productSources || [])[0] || null;
 const findItem = (id) => state.items.find((i) => i.id === id) || state.productItems.find((i) => i.id === id) || state.productExtra.find((i) => i.id === id);
@@ -177,10 +177,16 @@ function makeTile(it) {
   observer.observe(tile);
   return tile;
 }
-function sectionHead(text, cls = "section") {
+function sectionHead(text, cls = "section", spinning = false) {
   const h = document.createElement("div");
-  h.className = cls; h.textContent = text;
+  h.className = cls;
+  if (spinning) { const sp = document.createElement("span"); sp.className = "spinner"; h.appendChild(sp); }
+  h.appendChild(document.createTextNode(text));
   return h;
+}
+function setSearching(on) {
+  state.productSearching = on;
+  $("search-wrap").classList.toggle("busy", on);
 }
 function renderGrid() {
   const grid = $("grid");
@@ -192,7 +198,7 @@ function renderGrid() {
   for (const it of state.filtered) grid.appendChild(makeTile(it));
   if (showProducts) {
     const n = state.productItems.length;
-    grid.appendChild(sectionHead(state.productStatus || `${PRODUCT_SOURCE.name} (${n})`));
+    grid.appendChild(sectionHead(state.productStatus || `${PRODUCT_SOURCE.name} (${n})`, "section", state.productSearching));
     const shown = state.productShowAll ? [...state.productItems, ...state.productExtra] : state.productItems;
     let group = null;
     for (const it of shown) {
@@ -220,9 +226,10 @@ let productSeq = 0, productTimer;
 function scheduleProductSearch() {
   clearTimeout(productTimer);
   const q = state.query.trim();
-  if (!PRODUCT_SOURCE || q.length < 4) { state.productItems = []; state.productExtra = []; state.productQuery = ""; state.productStatus = ""; return; }
+  if (!PRODUCT_SOURCE || q.length < 4) { productSeq++; setSearching(false); state.productItems = []; state.productExtra = []; state.productQuery = ""; state.productStatus = ""; return; }
   if (q === state.productQuery) return;
   state.productStatus = `Searching ${PRODUCT_SOURCE.name} for "${q}"…`;
+  setSearching(true);
   productTimer = setTimeout(async () => {
     const seq = ++productSeq;
     try {
@@ -234,6 +241,7 @@ function scheduleProductSearch() {
       if (seq !== productSeq) return;
       state.productItems = []; state.productExtra = []; state.productStatus = `${PRODUCT_SOURCE.name}: search failed (${e.message})`;
     }
+    if (seq === productSeq) setSearching(false);
     renderGrid();
   }, 600);
 }
