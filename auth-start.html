@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in to Dropbox</title>
+<style>body{font-family:"Segoe UI",system-ui,sans-serif;padding:24px;color:#333}</style>
+</head>
+<body>
+<p>Opening Dropbox sign-in…</p>
+<script type="module">
+  // Step 1 of sign-in (runs inside the Office dialog): make a PKCE code and go to Dropbox.
+  import { CONFIG } from "./config.js";
+
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  sessionStorage.setItem("slib.pkce", JSON.stringify({ verifier, state }));
+
+  const u = new URL("https://www.dropbox.com/oauth2/authorize");
+  u.search = new URLSearchParams({
+    client_id: CONFIG.dropboxAppKey,
+    response_type: "code",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    token_access_type: "offline",
+    redirect_uri: new URL("auth-callback.html", location.href).href,
+    state,
+  });
+  location.href = u.href;
+</script>
+</body>
+</html>

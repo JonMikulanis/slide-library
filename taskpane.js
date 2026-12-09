@@ -1,0 +1,390 @@
+import { CONFIG } from "./config.js";
+import * as dbx from "./lib/dropbox.js";
+import * as lib from "./lib/library.js";
+import { recolorSvg, svgSize } from "./lib/svg.js";
+import { insertAsset } from "./lib/insert.js";
+
+const $ = (id) => document.getElementById(id);
+const PREFS_KEY = "slib.prefs.v1";
+
+const state = {
+  items: [], filtered: [],
+  collection: "__all", query: "",
+  palette: Object.keys(CONFIG.palettes)[0], color: null, keepWhite: true,
+  libraryPath: CONFIG.libraryPath,
+  account: null,
+  thumbs: new Map(),   // id → object URL for display
+  svgText: new Map(),  // id → original svg text
+  editing: null,
+};
+
+// ── prefs (per person, this computer) ───────────────────────
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
+    if (p.libraryPath) state.libraryPath = p.libraryPath;
+    if (p.palette && CONFIG.palettes[p.palette]) state.palette = p.palette;
+    if (typeof p.keepWhite === "boolean") state.keepWhite = p.keepWhite;
+    if (p.collection) state.collection = p.collection;
+  } catch { /* ignore */ }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({
+      libraryPath: state.libraryPath, palette: state.palette, keepWhite: state.keepWhite, collection: state.collection,
+    }));
+  } catch { /* ignore */ }
+}
+
+// ── small helpers ───────────────────────────────────────────
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "toast" + (isError ? " error" : ""); t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), isError ? 6000 : 2500);
+}
+function show(viewId) {
+  for (const id of ["view-signin", "view-library"]) $(id).hidden = id !== viewId;
+}
+function panel(id) {
+  for (const p of ["panel-upload", "panel-edit", "panel-settings"]) $(p).hidden = p !== id;
+}
+const blobToBase64 = (blob) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(",")[1]);
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+const imageSize = (blob) => new Promise((res) => {
+  const url = URL.createObjectURL(blob), img = new Image();
+  img.onload = () => { res({ width: img.naturalWidth, height: img.naturalHeight }); URL.revokeObjectURL(url); };
+  img.onerror = () => { res({ width: 400, height: 400 }); URL.revokeObjectURL(url); };
+  img.src = url;
+});
+const svgUrl = (text) => URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+function handleError(e) {
+  console.error(e);
+  if (e && e.code === "NOT_SIGNED_IN") { showSignIn(e.message); return; }
+  toast(e && e.message ? e.message : String(e), true);
+}
+
+// ── tiny IndexedDB cache for thumbnails and SVG text (keyed by file revision) ──
+const idb = (() => {
+  let dbp;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("slide-library", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("c");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => {
+    try {
+      const db = await open();
+      return await new Promise((res) => {
+        const t = db.transaction("c", mode), req = fn(t.objectStore("c"));
+        t.oncomplete = () => res(req && req.result);
+        t.onerror = () => res(undefined);
+      });
+    } catch { return undefined; }
+  };
+  return { get: (k) => tx("readonly", (s) => s.get(k)), set: (k, v) => tx("readwrite", (s) => s.put(v, k)) };
+})();
+
+// ── sign-in ─────────────────────────────────────────────────
+function showSignIn(msg = "") {
+  show("view-signin");
+  $("signin-msg").textContent = CONFIG.dropboxAppKey.startsWith("PASTE")
+    ? "Setup needed: add your Dropbox app key in config.js (see SETUP.md)."
+    : msg;
+}
+$("btn-signin").onclick = async () => {
+  try { await dbx.signIn(); await start(); } catch (e) { $("signin-msg").textContent = e.message; }
+};
+
+// ── library loading + rendering ─────────────────────────────
+async function refresh() {
+  $("grid").innerHTML = "";
+  $("empty").hidden = false; $("empty").textContent = "Loading library…";
+  try {
+    const { items } = await lib.load(state.libraryPath);
+    state.items = items;
+    renderCollections();
+    applyFilter();
+  } catch (e) {
+    if (e.code === "NO_LIBRARY") {
+      $("empty").textContent = `Can't find the library folder "${state.libraryPath}" in your Dropbox. Check Settings (⚙) or ask whoever shared it.`;
+    } else { $("empty").textContent = ""; handleError(e); }
+  }
+}
+
+function renderCollections() {
+  const cols = lib.collectionsOf(state.items);
+  if (state.collection !== "__all" && !cols.includes(state.collection)) state.collection = "__all";
+  $("collection").innerHTML = `<option value="__all">All collections (${state.items.length})</option>` +
+    cols.map((c) => `<option>${escapeHtml(c)}</option>`).join("");
+  $("collection").value = state.collection;
+  $("collections-list").innerHTML = cols.map((c) => `<option value="${escapeHtml(c)}">`).join("");
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function applyFilter() {
+  state.filtered = lib.filterItems(state.items, state.query, state.collection);
+  renderGrid();
+}
+
+let observer;
+function renderGrid() {
+  const grid = $("grid");
+  grid.innerHTML = "";
+  if (observer) observer.disconnect();
+  observer = new IntersectionObserver(onVisible, { root: grid, rootMargin: "200px" });
+  for (const it of state.filtered) {
+    const tile = document.createElement("div");
+    tile.className = "tile"; tile.tabIndex = 0; tile.dataset.id = it.id;
+    tile.title = `${it.name}\n${it.collection}${it.tags.length ? "\n#" + it.tags.join(" #") : ""}\nClick to insert`;
+    tile.innerHTML = `<div class="thumb"><img alt=""></div><div class="name">${escapeHtml(it.name)}</div>` +
+      `<span class="kind">${it.kind === "svg" ? "SVG" : it.fileName.split(".").pop().toUpperCase()}</span>` +
+      `<button class="more icon" title="Tags, collection, remove" aria-label="Edit ${escapeHtml(it.name)}">⋯</button>`;
+    tile.onclick = (ev) => { if (ev.target.closest(".more")) return; insert(it, tile); };
+    tile.onkeydown = (ev) => { if (ev.key === "Enter") insert(it, tile); };
+    tile.querySelector(".more").onclick = () => openEdit(it);
+    grid.appendChild(tile);
+    paintThumb(tile, it);
+    observer.observe(tile);
+  }
+  const n = state.filtered.length;
+  $("empty").hidden = n > 0;
+  $("empty").textContent = state.items.length ? "No matches." : "The library is empty — add some images.";
+  $("count").textContent = `${n} item${n === 1 ? "" : "s"}`;
+}
+
+const recolorCache = new Map();
+function displaySrc(it) {
+  if (it.kind === "svg" && state.svgText.has(it.id)) {
+    if (!state.color) return state.thumbs.get(it.id);
+    const key = `${it.id}|${state.color}|${state.keepWhite}`;
+    if (!recolorCache.has(key)) {
+      try { recolorCache.set(key, svgUrl(recolorSvg(state.svgText.get(it.id), state.color, { keepWhite: state.keepWhite }))); }
+      catch { return state.thumbs.get(it.id); }
+    }
+    return recolorCache.get(key);
+  }
+  return state.thumbs.get(it.id);
+}
+function paintThumb(tile, it) {
+  const src = displaySrc(it);
+  if (src) tile.querySelector("img").src = src;
+}
+
+// Load thumbnails only for tiles scrolled into view, in batches.
+let pending = new Set(), flushTimer;
+function onVisible(entries) {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const id = e.target.dataset.id;
+    if (!state.thumbs.has(id)) pending.add(id);
+    observer.unobserve(e.target);
+  }
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(loadThumbs, 80);
+}
+async function loadThumbs() {
+  const ids = [...pending]; pending = new Set();
+  const items = ids.map((id) => state.items.find((i) => i.id === id)).filter(Boolean);
+  const needRaster = [];
+  await Promise.all(items.map(async (it) => {
+    const cached = await idb.get(it.id + ":" + it.rev);
+    if (cached) {
+      if (it.kind === "svg") { state.svgText.set(it.id, cached); state.thumbs.set(it.id, svgUrl(cached)); }
+      else state.thumbs.set(it.id, "data:image/png;base64," + cached);
+      repaint(it);
+    } else if (it.kind === "raster") needRaster.push(it);
+    else await loadSvg(it).catch(() => {});
+  }));
+  if (needRaster.length) {
+    try {
+      const map = await dbx.thumbnails(needRaster.map((i) => i.path));
+      for (const it of needRaster) {
+        const b64 = map.get(it.path.toLowerCase());
+        if (!b64) continue;
+        state.thumbs.set(it.id, "data:image/png;base64," + b64);
+        idb.set(it.id + ":" + it.rev, b64);
+        repaint(it);
+      }
+    } catch (e) { handleError(e); }
+  }
+}
+async function loadSvg(it) {
+  if (state.svgText.has(it.id)) return state.svgText.get(it.id);
+  const cached = await idb.get(it.id + ":" + it.rev);
+  const text = cached || await (await dbx.download(it.path)).blob.text();
+  if (!cached) idb.set(it.id + ":" + it.rev, text);
+  state.svgText.set(it.id, text);
+  state.thumbs.set(it.id, svgUrl(text));
+  repaint(it);
+  return text;
+}
+function repaint(it) {
+  const tile = $("grid").querySelector(`[data-id="${CSS.escape(it.id)}"]`);
+  if (tile) paintThumb(tile, it);
+}
+
+// ── insert ──────────────────────────────────────────────────
+async function insert(it, tile) {
+  tile.classList.add("busy");
+  try {
+    let asset;
+    if (it.kind === "svg") {
+      let text = await loadSvg(it);
+      if (state.color) text = recolorSvg(text, state.color, { keepWhite: state.keepWhite });
+      asset = { kind: "svg", data: text, natural: svgSize(text), name: it.name };
+    } else {
+      const { blob } = await dbx.download(it.path);
+      asset = { kind: "raster", data: await blobToBase64(blob), natural: await imageSize(blob), name: it.name };
+    }
+    toast(await insertAsset(asset));
+  } catch (e) { handleError(e); }
+  finally { tile.classList.remove("busy"); }
+}
+
+// ── recolor controls ────────────────────────────────────────
+function renderPalette() {
+  $("palette").innerHTML = Object.keys(CONFIG.palettes).map((p) => `<option>${escapeHtml(p)}</option>`).join("");
+  $("palette").value = state.palette;
+  const sw = $("swatches");
+  sw.innerHTML = "";
+  const add = (hex, name, cls = "") => {
+    const b = document.createElement("button");
+    b.className = "swatch " + cls + (state.color === hex ? " on" : "");
+    if (hex) b.style.background = hex;
+    b.title = name; b.setAttribute("aria-label", name);
+    b.onclick = () => { state.color = hex; renderPalette(); renderGrid(); };
+    sw.appendChild(b);
+  };
+  add(null, "Original colors", "original");
+  for (const c of CONFIG.palettes[state.palette] || []) add(c.hex, `${c.name} ${c.hex}`);
+}
+$("palette").onchange = (e) => { state.palette = e.target.value; state.color = null; savePrefs(); renderPalette(); renderGrid(); };
+$("keep-white").onchange = (e) => { state.keepWhite = e.target.checked; savePrefs(); if (state.color) renderGrid(); };
+
+// ── search / filter ─────────────────────────────────────────
+let searchTimer;
+$("search").oninput = (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.query = e.target.value; applyFilter(); }, 120); };
+$("collection").onchange = (e) => { state.collection = e.target.value; savePrefs(); applyFilter(); };
+$("btn-refresh").onclick = () => refresh();
+
+// ── upload ──────────────────────────────────────────────────
+let uploadFiles = [];
+function openUpload(files = []) {
+  uploadFiles = files.filter((f) => lib.IMAGE_EXT.test(f.name));
+  $("up-files").value = "";
+  $("up-collection").value = state.collection !== "__all" ? state.collection : "";
+  $("up-tags").value = "";
+  $("up-msg").textContent = files.length && !uploadFiles.length ? "Only SVG, PNG, and JPG files can be added." : "";
+  renderUploadList();
+  panel("panel-upload");
+}
+function renderUploadList() {
+  $("up-list").innerHTML = uploadFiles.map((f) => `<li>${escapeHtml(f.name)}</li>`).join("");
+  $("up-go").disabled = !uploadFiles.length;
+}
+$("btn-add").onclick = () => openUpload();
+$("up-files").onchange = (e) => { uploadFiles = [...e.target.files].filter((f) => lib.IMAGE_EXT.test(f.name)); renderUploadList(); };
+$("up-cancel").onclick = () => panel(null);
+$("up-go").onclick = async () => {
+  const collection = $("up-collection").value.trim() || "Unsorted";
+  const tags = lib.parseTags($("up-tags").value);
+  $("up-go").disabled = true;
+  let done = 0;
+  try {
+    for (const f of uploadFiles) {
+      $("up-msg").textContent = `Uploading ${done + 1} of ${uploadFiles.length}: ${f.name}`;
+      await lib.addFile(state.libraryPath, collection, f, tags, state.account && state.account.name);
+      done++;
+    }
+    panel(null);
+    toast(`Added ${done} image${done === 1 ? "" : "s"} to ${collection}`);
+    state.collection = collection; savePrefs();
+    await refresh();
+  } catch (e) {
+    $("up-msg").textContent = `Stopped after ${done}: ${e.message}`;
+    $("up-go").disabled = false;
+  }
+};
+
+// Drag and drop anywhere on the pane
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+window.addEventListener("dragenter", (e) => { if (!hasFiles(e) || $("view-library").hidden) return; dragDepth++; $("drop").hidden = false; });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").hidden = true; } });
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $("drop").hidden = true;
+  if (!$("view-library").hidden) openUpload([...e.dataTransfer.files]);
+});
+
+// ── edit / remove ───────────────────────────────────────────
+function openEdit(it) {
+  state.editing = it;
+  $("ed-name").textContent = it.name;
+  $("ed-img").src = displaySrc(it) || "";
+  $("ed-tags").value = it.tags.join(", ");
+  $("ed-collection").value = it.collection;
+  $("ed-msg").textContent = "";
+  const rm = $("ed-remove"); rm.classList.remove("armed"); rm.textContent = "Remove from library";
+  panel("panel-edit");
+}
+$("ed-cancel").onclick = () => panel(null);
+$("ed-save").onclick = async () => {
+  const it = state.editing;
+  const tags = lib.parseTags($("ed-tags").value);
+  const col = $("ed-collection").value.trim();
+  $("ed-save").disabled = true;
+  try {
+    if (tags.join(",") !== it.tags.join(",")) await lib.setTags(state.libraryPath, it.id, tags);
+    if (col && col !== it.collection) await lib.moveToCollection(state.libraryPath, it, col);
+    panel(null); toast("Saved"); await refresh();
+  } catch (e) { $("ed-msg").textContent = e.message; }
+  finally { $("ed-save").disabled = false; }
+};
+$("ed-remove").onclick = async () => {
+  const b = $("ed-remove");
+  if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to remove"; return; }
+  try {
+    await lib.remove(state.libraryPath, state.editing);
+    panel(null); toast(`Moved "${state.editing.name}" to _Removed`); await refresh();
+  } catch (e) { $("ed-msg").textContent = e.message; }
+};
+
+// ── settings ────────────────────────────────────────────────
+$("btn-settings").onclick = () => {
+  $("set-account").textContent = state.account ? `${state.account.name} (${state.account.email})` : "…";
+  $("set-path").value = state.libraryPath;
+  panel("panel-settings");
+};
+$("set-cancel").onclick = () => panel(null);
+$("set-save").onclick = async () => {
+  let p = $("set-path").value.trim();
+  if (p && !p.startsWith("/")) p = "/" + p;
+  state.libraryPath = p || CONFIG.libraryPath;
+  savePrefs(); panel(null); await refresh();
+};
+$("set-signout").onclick = () => { dbx.signOut(); panel(null); showSignIn("Signed out."); };
+
+// ── start ───────────────────────────────────────────────────
+async function start() {
+  if (!dbx.isSignedIn()) return showSignIn();
+  try { state.account = await dbx.currentAccount(); }
+  catch (e) { return handleError(e); }
+  show("view-library");
+  $("keep-white").checked = state.keepWhite;
+  renderPalette();
+  await refresh();
+}
+
+Office.onReady(() => { loadPrefs(); start(); });

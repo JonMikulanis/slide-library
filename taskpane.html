@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide Library</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<link rel="stylesheet" href="taskpane.css">
+</head>
+<body>
+
+<!-- Sign-in -->
+<section id="view-signin" class="view center" hidden>
+  <h1>Slide Library</h1>
+  <p class="muted">Your team's SVGs and images, one click onto the slide.</p>
+  <button id="btn-signin" class="primary">Sign in with Dropbox</button>
+  <p id="signin-msg" class="muted small"></p>
+</section>
+
+<!-- Library -->
+<section id="view-library" class="view" hidden>
+  <header class="toolbar">
+    <input id="search" type="search" placeholder="Search name or tag" autocomplete="off">
+    <button id="btn-refresh" class="icon" title="Refresh" aria-label="Refresh">⟳</button>
+    <button id="btn-settings" class="icon" title="Settings" aria-label="Settings">⚙</button>
+  </header>
+  <div class="toolbar">
+    <select id="collection" aria-label="Collection"></select>
+  </div>
+
+  <div class="recolor">
+    <div class="recolor-head">
+      <span class="label">SVG color</span>
+      <select id="palette" aria-label="Palette"></select>
+      <label class="small"><input id="keep-white" type="checkbox" checked> Keep white</label>
+    </div>
+    <div id="swatches" class="swatches"></div>
+  </div>
+
+  <div id="hint" class="hint small">Select a picture placeholder first to fill it, or nothing to drop it on the slide.</div>
+  <main id="grid" class="grid" aria-live="polite"></main>
+  <p id="empty" class="muted center small" hidden></p>
+
+  <footer class="footer">
+    <button id="btn-add" class="primary">+ Add images</button>
+    <span id="count" class="muted small"></span>
+  </footer>
+</section>
+
+<!-- Upload panel -->
+<section id="panel-upload" class="panel" hidden>
+  <h2>Add images</h2>
+  <label class="field">Files (SVG, PNG, JPG)
+    <input id="up-files" type="file" multiple accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg">
+  </label>
+  <ul id="up-list" class="filelist small"></ul>
+  <label class="field">Collection
+    <input id="up-collection" list="collections-list" placeholder="e.g. Bentgo Icons">
+  </label>
+  <label class="field">Tags <span class="muted">(comma separated)</span>
+    <input id="up-tags" placeholder="icon, leakproof, kids">
+  </label>
+  <div class="row">
+    <button id="up-cancel">Cancel</button>
+    <button id="up-go" class="primary">Upload</button>
+  </div>
+  <p id="up-msg" class="small"></p>
+</section>
+
+<!-- Edit panel -->
+<section id="panel-edit" class="panel" hidden>
+  <h2 id="ed-name"></h2>
+  <div class="ed-preview"><img id="ed-img" alt=""></div>
+  <label class="field">Tags <span class="muted">(comma separated)</span>
+    <input id="ed-tags">
+  </label>
+  <label class="field">Collection
+    <input id="ed-collection" list="collections-list">
+  </label>
+  <div class="row">
+    <button id="ed-cancel">Cancel</button>
+    <button id="ed-save" class="primary">Save</button>
+  </div>
+  <hr>
+  <button id="ed-remove" class="danger">Remove from library</button>
+  <p class="muted small">Removing moves the file to the library's <b>_Removed</b> folder in Dropbox. Nothing is deleted.</p>
+  <p id="ed-msg" class="small"></p>
+</section>
+
+<!-- Settings panel -->
+<section id="panel-settings" class="panel" hidden>
+  <h2>Settings</h2>
+  <p class="small">Signed in as <b id="set-account">…</b></p>
+  <label class="field">Library folder in Dropbox
+    <input id="set-path" placeholder="/Slide Library">
+  </label>
+  <p class="muted small">The shared folder everyone uses. Changing it here only affects you.</p>
+  <div class="row">
+    <button id="set-cancel">Close</button>
+    <button id="set-save" class="primary">Save</button>
+  </div>
+  <hr>
+  <button id="set-signout">Sign out of Dropbox</button>
+</section>
+
+<datalist id="collections-list"></datalist>
+<div id="drop" class="drop" hidden><div>Drop images to add them</div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script type="module" src="taskpane.js"></script>
+</body>
+</html>
