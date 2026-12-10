@@ -1,9 +1,9 @@
-import { CONFIG } from "./config.js?v=8";
-import * as dbx from "./lib/dropbox.js?v=8";
-import * as lib from "./lib/library.js?v=8";
-import { recolorSvg, svgSize } from "./lib/svg.js?v=8";
-import { insertAsset } from "./lib/insert.js?v=8";
-import * as products from "./lib/products.js?v=8";
+import { CONFIG } from "./config.js?v=9";
+import * as dbx from "./lib/dropbox.js?v=9";
+import * as lib from "./lib/library.js?v=9";
+import { recolorSvg, svgSize } from "./lib/svg.js?v=9";
+import { insertAsset } from "./lib/insert.js?v=9";
+import * as products from "./lib/products.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const PREFS_KEY = "slib.prefs.v1";
@@ -143,7 +143,9 @@ async function refresh() {
 }
 
 function renderCollections() {
-  const cols = lib.collectionsOf(state.items);
+  const order = (CONFIG.collectionOrder || []).map((n) => n.toLowerCase());
+  const rank = (c) => { const i = order.indexOf(c.toLowerCase()); return i < 0 ? 999 : i; };
+  const cols = lib.collectionsOf(state.items).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, undefined, { sensitivity: "base" }));
   if (state.collection !== "__all" && !cols.includes(state.collection)) state.collection = "__all";
   $("collection").innerHTML = `<option value="__all">All collections (${state.items.length})</option>` +
     cols.map((c) => `<option>${escapeHtml(c)}</option>`).join("");
@@ -198,7 +200,25 @@ function renderGrid() {
   const pItems = showProducts ? products.refine(state.productItems, pq.words) : [];
   const pExtra = showProducts ? products.refine(state.productExtra, pq.words) : [];
   if (showProducts && state.filtered.length) grid.appendChild(sectionHead(`Library (${state.filtered.length})`));
-  for (const it of state.filtered) grid.appendChild(makeTile(it));
+  if (state.collection === "__all") {
+    // Library grouped into collapsible sections, in the configured order.
+    const order = (CONFIG.collectionOrder || []).map((n) => n.toLowerCase());
+    const rank = (c) => { const i = order.indexOf(c.toLowerCase()); return i < 0 ? 999 : i; };
+    const groups = new Map();
+    for (const it of state.filtered) { if (!groups.has(it.collection)) groups.set(it.collection, []); groups.get(it.collection).push(it); }
+    const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, undefined, { sensitivity: "base" }));
+    for (const c of names) {
+      const key = "lib:" + c, closed = state.collapsed.has(key);
+      const h = document.createElement("button");
+      h.className = "cat-head" + (closed ? " closed" : "");
+      h.innerHTML = `<span class="chev">▾</span>${escapeHtml(c)} <span class="muted">(${groups.get(c).length})</span>`;
+      h.onclick = () => { closed ? state.collapsed.delete(key) : state.collapsed.add(key); renderGrid(); };
+      grid.appendChild(h);
+      if (!closed) for (const it of groups.get(c)) grid.appendChild(makeTile(it));
+    }
+  } else {
+    for (const it of state.filtered) grid.appendChild(makeTile(it));
+  }
   if (showProducts) {
     const label = pq.words.length ? `${PRODUCT_SOURCE.name} · "${pq.words.join(" ")}" (${pItems.length})` : `${PRODUCT_SOURCE.name} (${pItems.length})`;
     grid.appendChild(sectionHead(state.productStatus || label, "section", state.productSearching));

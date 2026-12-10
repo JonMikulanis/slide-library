@@ -9,6 +9,10 @@ export const CONFIG = {
   // Each person can change it in the add-in's Settings panel if their path differs.
   libraryPath: "/Marketing/Graphic Library",
 
+  // Order of library collections in "All collections" (other folders follow A to Z).
+  // Both spellings are listed so renames in Dropbox don't change the order.
+  collectionOrder: ["Icons", "Bentgo - Icons", "Design Elements", "Bluey", "Labels", "Lables", "Logo"],
+
   // Read-only product folders searched by name/SKU (nothing is copied). Type 4+ characters, e.g. BGKDUTBX.
   // Archive and WIP folders inside them are skipped.
   productSources: [
